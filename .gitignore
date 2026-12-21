@@ -1,4 +1,4 @@
 # build output: ./build.sh makes it again in seconds
 out/
-# the libraries: copied from ~/Code/holiday_projects/03_maktaba/offline/jars (12 MB of jars do not belong in git)
+# the libraries: build.sh fetches them from Maven Central (or: mvn dependency:copy-dependencies -DoutputDirectory=lib)
 lib/
