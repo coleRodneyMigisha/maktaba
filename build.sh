@@ -4,20 +4,29 @@
 #   ./build.sh test     compile, then compile and run the tests in src/test/java
 set -euo pipefail
 cd "$(dirname "$0")"
-# lib/ is not in git: fetch the jars from Maven Central (checked against their published SHA-1) when absent.
+# lib/ is not in git: fetch the jars from Maven Central when absent. Each must match the SHA-256 written here,
+# so a changed or damaged jar is never used (a checksum fetched from the same server would not notice a swap).
 # On a machine with Maven the same jars come from pom.xml: mvn dependency:copy-dependencies -DoutputDirectory=lib
-fetch() { # <group path>/<artifact>/<version>/<file> 
+fetch() { # <group path>/<artifact>/<version>/<file> <sha256>
   local file="${1##*/}"
-  [ -f "lib/$file" ] && return 0
-  mkdir -p lib
-  curl -fsSL "https://repo1.maven.org/maven2/$1" -o "lib/$file.part"
-  [ "$(sha1sum "lib/$file.part" | cut -d' ' -f1)" = "$(curl -fsSL "https://repo1.maven.org/maven2/$1.sha1" | cut -c1-40)" ] \
-    || { rm -f "lib/$file.part"; echo "checksum mismatch for $file" >&2; exit 1; }
-  mv "lib/$file.part" "lib/$file"
+  if [ ! -f "lib/$file" ]; then
+    mkdir -p lib
+    curl -fsSL "https://repo1.maven.org/maven2/$1" -o "lib/$file.part"
+    echo "$2  lib/$file.part" | sha256sum --check --status \
+      || { rm -f "lib/$file.part"; echo "checksum mismatch for $file" >&2; exit 1; }
+    mv "lib/$file.part" "lib/$file"
+  fi
+  echo "$2  lib/$file" | sha256sum --check --status \
+    || { echo "lib/$file is not the expected file: delete it and build again" >&2; exit 1; }
 }
-fetch org/xerial/sqlite-jdbc/3.54.1.0/sqlite-jdbc-3.54.1.0.jar
-fetch org/tomlj/tomlj/2.2.0/tomlj-2.2.0.jar
-[ "${1:-}" = test ] && fetch org/junit/platform/junit-platform-console-standalone/6.1.3/junit-platform-console-standalone-6.1.3.jar
+fetch org/xerial/sqlite-jdbc/3.54.1.0/sqlite-jdbc-3.54.1.0.jar \
+  f8dce420a6016278497f4f0560f65602b9db858de141b541cf91a4644ebe4639
+fetch org/tomlj/tomlj/2.2.0/tomlj-2.2.0.jar \
+  e1fc98734f3b4285b4f87d1f1f473300c83791f2fb406feb86bca67e371896e7
+if [ "${1:-}" = test ]; then
+  fetch org/junit/platform/junit-platform-console-standalone/6.1.3/junit-platform-console-standalone-6.1.3.jar \
+    e62b96ac475dbcde8599ea905d088f65d90778f86e259b856a49fa5c4ea256ec
+fi
 CP="lib/*"
 rm -rf out/classes && mkdir -p out/classes
 # -Xlint:all shows every warning; -Werror turns them into errors, so none can pile up unnoticed.
